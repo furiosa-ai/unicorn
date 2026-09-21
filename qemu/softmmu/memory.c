@@ -223,6 +223,10 @@ static MemTxResult mmio_write_wrapper_with_attr(struct uc_struct* uc, void *opaq
 
     // uc->is_memcb = false;
 
+    if (res == UC_TX_OK && uc->mmio_write_stop) {
+        uc->mmio_write_stop_pending = true;
+    }
+
     switch (res) {
     case UC_TX_OK:return MEMTX_OK;
     case UC_TX_ERROR: return MEMTX_ERROR;

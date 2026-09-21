@@ -636,6 +636,14 @@ typedef enum uc_control_type {
     // Write: @args = (int)
     UC_CTL_CONTEXT_MODE,
     UC_CTL_SMP,
+    // Stop after an AArch64 instruction that successfully writes mapped MMIO.
+    // All accesses and register writeback in that instruction finish first;
+    // emulation returns with PC at the next instruction. Disabled by default.
+    // Only UC_ARCH_ARM64 is supported. Set outside uc_emu_start; changing this
+    // option invalidates translation blocks. Callbacks must not call
+    // uc_emu_stop if they want completion rather than immediate interruption.
+    // Write: @args = (int), 0 or 1
+    UC_CTL_MMIO_WRITE_STOP,
 } uc_control_type;
 
 /*
@@ -721,6 +729,8 @@ See sample_ctl.c for a detailed example.
     uc_ctl(uc, UC_CTL_WRITE(UC_CTL_CONTEXT_MODE, 1), (mode))
 #define uc_ctl_set_smp(uc, smp, id)                                        \
     uc_ctl(uc, UC_CTL_WRITE(UC_CTL_SMP, 2), (smp), (id))
+#define uc_ctl_set_mmio_write_stop(uc, enabled)                               \
+    uc_ctl(uc, UC_CTL_WRITE(UC_CTL_MMIO_WRITE_STOP, 1), (enabled))
 
 // Opaque storage for CPU context, used with uc_context_*()
 struct uc_context;

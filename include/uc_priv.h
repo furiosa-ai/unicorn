@@ -478,6 +478,8 @@ struct uc_struct {
                    // uc_emu_start()?
     bool no_exit_request; // Disable check_exit_request temporarily. A
                           // workaround to treat the IT block as a whole block.
+    bool mmio_write_stop; // AArch64: yield after a complete MMIO store insn.
+    bool mmio_write_stop_pending;
     bool init_done;       // Whether the initialization is done.
 
     sigjmp_buf jmp_bufs[UC_MAX_NESTED_LEVEL]; // To support nested uc_emu_start

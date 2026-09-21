@@ -35,6 +35,18 @@
 
 #include <uc_priv.h>
 
+void HELPER(exit_after_mmio_write)(CPUARMState *env)
+{
+    uc_engine *uc = env->uc;
+
+    uc->mmio_write_stop_pending = false;
+    uc->stop_request = true;
+    cpu_exit(uc->cpu);
+    /* The translator has committed register writeback and the next PC.
+     * Do not restore state from the current instruction's host PC. */
+    cpu_loop_exit(uc->cpu);
+}
+
 /* C2.4.7 Multiply and divide */
 /* special cases for 0 and LLONG_MIN are mandated by the standard */
 uint64_t HELPER(udiv64)(uint64_t num, uint64_t den)

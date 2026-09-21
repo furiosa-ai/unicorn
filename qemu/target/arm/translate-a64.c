@@ -14509,6 +14509,7 @@ static bool btype_destination_ok(uint32_t insn, bool bt, int btype)
 static void disas_a64_insn(CPUARMState *env, DisasContext *s)
 {
     uint32_t insn;
+    bool may_write_memory = false;
 
     s->pc_curr = s->base.pc_next;
     insn = arm_ldl_code(env, s->base.pc_next, s->sctlr_b);
@@ -14573,6 +14574,7 @@ static void disas_a64_insn(CPUARMState *env, DisasContext *s)
         unallocated_encoding(s);
         break;
     case 0x2:
+        may_write_memory = true; /* Includes SVE stores through helpers. */
         if (!dc_isar_feature(aa64_sve, s) || !disas_sve(s, insn)) {
             unallocated_encoding(s);
         }
@@ -14581,12 +14583,14 @@ static void disas_a64_insn(CPUARMState *env, DisasContext *s)
         disas_data_proc_imm(s, insn);
         break;
     case 0xa: case 0xb: /* Branch, exception generation and system insns */
+        may_write_memory = true; /* Includes DC ZVA through a helper. */
         disas_b_exc_sys(s, insn);
         break;
     case 0x4:
     case 0x6:
     case 0xc:
     case 0xe:      /* Loads and stores */
+        may_write_memory = true;
         disas_ldst(s, insn);
         break;
     case 0x5:
@@ -14611,6 +14615,26 @@ static void disas_a64_insn(CPUARMState *env, DisasContext *s)
      */
     if (s->btype > 0 && s->base.is_jmp != DISAS_NORETURN) {
         reset_btype(s);
+    }
+
+    if (s->uc->mmio_write_stop && may_write_memory &&
+        s->base.is_jmp != DISAS_NORETURN) {
+        TCGContext *tcg_ctx = s->uc->tcg_ctx;
+        TCGLabel *done = gen_new_label(tcg_ctx);
+        TCGv_ptr puc = tcg_const_ptr(tcg_ctx, s->uc);
+        TCGv_i32 pending = tcg_temp_new_i32(tcg_ctx);
+
+        /* Emit the check at the instruction boundary, after every store and
+         * base-register update in a pair/SIMD/pre/post-indexed instruction.
+         * The normal RAM path does not call a helper. */
+        tcg_gen_ld8u_i32(tcg_ctx, pending, puc,
+                        offsetof(struct uc_struct, mmio_write_stop_pending));
+        tcg_gen_brcondi_i32(tcg_ctx, TCG_COND_EQ, pending, 0, done);
+        gen_a64_set_pc_im(tcg_ctx, s->base.pc_next);
+        gen_helper_exit_after_mmio_write(tcg_ctx, tcg_ctx->cpu_env);
+        gen_set_label(tcg_ctx, done);
+        tcg_temp_free_i32(tcg_ctx, pending);
+        tcg_temp_free_ptr(tcg_ctx, puc);
     }
 }
 

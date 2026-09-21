@@ -695,7 +695,159 @@ static void test_arm64_pc_guarantee(void)
     OK(uc_close(uc));
 }
 
-TEST_LIST = {{"test_arm64_until", test_arm64_until},
+typedef struct mmio_write_stop_state {
+    unsigned writes;
+    uint64_t offsets[16];
+    uint64_t values[16];
+    bool immediate_stop;
+} mmio_write_stop_state;
+
+static uc_tx_result_t mmio_write_stop_cb(uc_engine *uc, void *opaque,
+                                        uc_mmio_tx_t *tx)
+{
+    mmio_write_stop_state *state = opaque;
+    if (tx->is_read) {
+        memset(tx->data, 0, tx->size);
+    } else {
+        unsigned i = state->writes++;
+        TEST_ASSERT(i < 16);
+        TEST_ASSERT(tx->size <= sizeof(state->values[i]));
+        state->offsets[i] = tx->addr;
+        state->values[i] = 0;
+        memcpy(&state->values[i], tx->data, tx->size);
+        if (state->immediate_stop) {
+            OK(uc_emu_stop(uc));
+        }
+    }
+    return UC_TX_OK;
+}
+
+static void test_arm64_mmio_write_stop_completion(void)
+{
+    const struct {
+        uint32_t insn;
+        uint64_t base, first_offset, writeback;
+        unsigned writes;
+    } cases[] = {
+        {0xf9000020, 0x8000, 0, 0, 1},  /* str x0,[x1] */
+        {0xf8008c20, 0x8000, 8, 8, 1},  /* str x0,[x1,#8]! */
+        {0xf8008420, 0x8000, 0, 8, 1},  /* str x0,[x1],#8 */
+        {0xa8810820, 0x8000, 0, 16, 2}, /* stp x0,x2,[x1],#16 */
+        {0x3c810420, 0x8000, 0, 16, 2}, /* str q0,[x1],#16 */
+        {0xa8810820, 0x8ff8, 0xff8, 16, 2}, /* pair crossing an MMIO page */
+    };
+
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        uc_engine *uc;
+        uint32_t code[] = {LEINT32(cases[i].insn), LEINT32(0x91000463)};
+        uint64_t x0 = 0x1122334455667788, x2 = 0x8877665544332211;
+        uint64_t vector[] = {x0, x2}, fp_enable = 3 << 20;
+        mmio_write_stop_state state = {0};
+        uc_common_setup(&uc, UC_ARCH_ARM64, UC_MODE_ARM, (const char *)code,
+                        sizeof(code), UC_CPU_ARM64_A55);
+        OK(uc_ctl_set_mmio_write_stop(uc, 1));
+        OK(uc_mmio_map(uc, 0x8000, 0x2000, mmio_write_stop_cb, &state));
+        OK(uc_reg_write(uc, UC_ARM64_REG_CPACR_EL1, &fp_enable));
+        OK(uc_reg_write(uc, UC_ARM64_REG_X0, &x0));
+        OK(uc_reg_write(uc, UC_ARM64_REG_X2, &x2));
+        OK(uc_reg_write(uc, UC_ARM64_REG_Q0, vector));
+
+        for (unsigned count = 0; count <= 1; count++) {
+            uint64_t pc, base = cases[i].base, x3 = 0;
+            state.writes = 0;
+            OK(uc_reg_write(uc, UC_ARM64_REG_X1, &base));
+            OK(uc_reg_write(uc, UC_ARM64_REG_X3, &x3));
+            OK(uc_emu_start(uc, code_start, code_start + sizeof(code), 0, count));
+            OK(uc_reg_read(uc, UC_ARM64_REG_PC, &pc));
+            OK(uc_reg_read(uc, UC_ARM64_REG_X1, &base));
+            OK(uc_reg_read(uc, UC_ARM64_REG_X3, &x3));
+            TEST_CHECK(pc == code_start + 4);
+            TEST_CHECK(base == cases[i].base + cases[i].writeback);
+            TEST_CHECK(x3 == 0);
+            TEST_ASSERT(state.writes == cases[i].writes);
+            TEST_CHECK(state.offsets[0] == cases[i].first_offset);
+            TEST_CHECK(state.values[0] == x0);
+            if (state.writes == 2) {
+                TEST_CHECK(state.offsets[1] == cases[i].first_offset + 8);
+                TEST_CHECK(state.values[1] == x2);
+            }
+            OK(uc_emu_start(uc, pc, code_start + sizeof(code), 0, 0));
+            OK(uc_reg_read(uc, UC_ARM64_REG_X3, &x3));
+            TEST_CHECK(x3 == 1);
+            TEST_CHECK(state.writes == cases[i].writes);
+        }
+        OK(uc_close(uc));
+    }
+}
+
+static void test_arm64_mmio_write_stop_toggle(void)
+{
+    uc_engine *uc;
+    /* ldr x0,[x1]; str x0,[x1]; add x3,x3,#1 */
+    uint32_t code[] = {LEINT32(0xf9400020), LEINT32(0xf9000020),
+                       LEINT32(0x91000463)};
+    mmio_write_stop_state state = {0};
+    uint64_t base = 0x8000, pc;
+    uc_common_setup(&uc, UC_ARCH_ARM64, UC_MODE_ARM, (const char *)code,
+                    sizeof(code), UC_CPU_ARM64_A55);
+    OK(uc_mmio_map(uc, base, 0x1000, mmio_write_stop_cb, &state));
+    OK(uc_reg_write(uc, UC_ARM64_REG_X1, &base));
+
+    /* Default behavior and toggling over already translated code. */
+    for (int enabled = 0; enabled < 4; enabled++) {
+        if (enabled) {
+            OK(uc_ctl_set_mmio_write_stop(uc, enabled % 2));
+        }
+        state.writes = 0;
+        OK(uc_emu_start(uc, code_start, code_start + sizeof(code), 0, 0));
+        OK(uc_reg_read(uc, UC_ARM64_REG_PC, &pc));
+        TEST_CHECK(pc == code_start + (enabled % 2 ? 8 : sizeof(code)));
+        TEST_CHECK(state.writes == 1); /* MMIO reads do not stop execution. */
+    }
+
+    /* Explicit immediate stops still leave PC at the interrupted store. */
+    state.immediate_stop = true;
+    OK(uc_emu_start(uc, code_start, code_start + sizeof(code), 0, 0));
+    OK(uc_reg_read(uc, UC_ARM64_REG_PC, &pc));
+    TEST_CHECK(pc == code_start + 4);
+    state.immediate_stop = false;
+    OK(uc_emu_start(uc, code_start + 8, code_start + sizeof(code), 0, 0));
+    OK(uc_reg_read(uc, UC_ARM64_REG_PC, &pc));
+    TEST_CHECK(pc == code_start + sizeof(code));
+    uc_assert_err(UC_ERR_ARG, uc_ctl_set_mmio_write_stop(uc, 2));
+    OK(uc_close(uc));
+
+    OK(uc_open(UC_ARCH_ARM, UC_MODE_ARM, &uc));
+    uc_assert_err(UC_ERR_ARG, uc_ctl_set_mmio_write_stop(uc, 1));
+    OK(uc_close(uc));
+}
+
+static void test_arm64_count_after_uncounted_execution(void)
+{
+    uc_engine *uc;
+    /* add x0,x0,#1; add x0,x0,#1; add x0,x0,#1 */
+    uint32_t code[] = {LEINT32(0x91000400), LEINT32(0x91000400),
+                       LEINT32(0x91000400)};
+    uc_common_setup(&uc, UC_ARCH_ARM64, UC_MODE_ARM, (const char *)code,
+                    sizeof(code), UC_CPU_ARM64_A55);
+    for (unsigned i = 0; i < 4; i++) {
+        uint64_t pc, x0 = 0;
+        OK(uc_reg_write(uc, UC_ARM64_REG_X0, &x0));
+        OK(uc_emu_start(uc, code_start, code_start + sizeof(code), 0, i % 2));
+        OK(uc_reg_read(uc, UC_ARM64_REG_PC, &pc));
+        OK(uc_reg_read(uc, UC_ARM64_REG_X0, &x0));
+        TEST_CHECK(pc == code_start + (i % 2 ? 4 : sizeof(code)));
+        TEST_CHECK(x0 == (i % 2 ? 1 : 3));
+    }
+    OK(uc_close(uc));
+}
+
+TEST_LIST = {{"test_arm64_mmio_write_stop_completion",
+              test_arm64_mmio_write_stop_completion},
+             {"test_arm64_mmio_write_stop_toggle", test_arm64_mmio_write_stop_toggle},
+             {"test_arm64_count_after_uncounted_execution",
+              test_arm64_count_after_uncounted_execution},
+             {"test_arm64_until", test_arm64_until},
              {"test_arm64_code_patching", test_arm64_code_patching},
              {"test_arm64_code_patching_count", test_arm64_code_patching_count},
              {"test_arm64_v8_pac", test_arm64_v8_pac},

@@ -1117,6 +1117,7 @@ uc_err uc_emu_start(uc_engine *uc, uint64_t begin, uint64_t until,
 
     // reset the counter
     uc->emu_counter = 0;
+    uc->mmio_write_stop_pending = false;
     uc->invalid_error = UC_ERR_OK;
     uc->emulation_done = false;
     uc->size_recur_mem = 0;
@@ -1250,6 +1251,9 @@ uc_err uc_emu_start(uc_engine *uc, uint64_t begin, uint64_t until,
             uc->nested_level--;
             return err;
         }
+        // Blocks translated during an earlier count=0 run have no code hook.
+        // Rebuild them before relying on instruction-counted termination.
+        uc->tb_flush(uc);
     }
 
     // If UC_CTL_UC_USE_EXITS is set, then the @until param won't have any
@@ -2998,6 +3002,27 @@ uc_err uc_ctl(uc_engine *uc, uc_control_type control, ...)
         }
 
         restore_jit_state(uc);
+        break;
+    }
+
+    case UC_CTL_MMIO_WRITE_STOP: {
+        if (rw != UC_CTL_IO_WRITE || uc->arch != UC_ARCH_ARM64 ||
+            uc->nested_level != 0) {
+            err = UC_ERR_ARG;
+            break;
+        }
+        int enabled = va_arg(args, int);
+        if (enabled != 0 && enabled != 1) {
+            err = UC_ERR_ARG;
+            break;
+        }
+        if (uc->mmio_write_stop != enabled) {
+            UC_INIT(uc);
+            uc->mmio_write_stop = enabled;
+            uc->mmio_write_stop_pending = false;
+            uc->tb_flush(uc);
+            restore_jit_state(uc);
+        }
         break;
     }
 
