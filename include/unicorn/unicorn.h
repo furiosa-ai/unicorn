@@ -1604,6 +1604,13 @@ uc_err uc_forward_exception(uc_engine *uc);
 UNICORN_EXPORT
 uc_err uc_try_wfx_trap(uc_engine *uc, bool is_wfe, bool *trapped);
 
+/* Query whether a pending interrupt can wake an AArch64 WFE, accounting for
+ * exception routing and PSTATE masks. Does not deliver the exception.
+ * Call outside uc_emu_start after updating the interrupt input levels.
+ */
+UNICORN_EXPORT
+uc_err uc_wfe_interrupt_pending(uc_engine *uc, bool *pending);
+
 UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn);

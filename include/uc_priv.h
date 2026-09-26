@@ -320,6 +320,7 @@ struct uc_struct {
     uc_readonly_mem_t readonly_mem;
     uc_cpus_init cpus_init;
     bool (*wfx_trap)(struct uc_struct *, bool);
+    bool (*wfe_interrupt_pending)(struct uc_struct *);
     uc_target_page_init target_page;
     uc_softfloat_initialize softfloat_initialize;
     uc_tcg_flush_tlb tcg_flush_tlb;

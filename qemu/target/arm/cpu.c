@@ -489,6 +489,34 @@ static inline bool arm_excp_unmasked(CPUState *cs, unsigned int excp_idx,
     return unmasked || pstate_unmasked;
 }
 
+static bool arm_wfe_interrupt_pending(struct uc_struct *uc)
+{
+    CPUState *cs = uc->cpu;
+    CPUARMState *env = cs->env_ptr;
+    uint32_t cur_el = arm_current_el(env);
+    bool secure = arm_is_secure(env);
+    uint64_t hcr_el2 = arm_hcr_el2_eff(env);
+    static const int requests[] = {
+        CPU_INTERRUPT_FIQ, CPU_INTERRUPT_HARD,
+        CPU_INTERRUPT_VFIQ, CPU_INTERRUPT_VIRQ
+    };
+    static const uint32_t exceptions[] = {
+        EXCP_FIQ, EXCP_IRQ, EXCP_VFIQ, EXCP_VIRQ
+    };
+
+    for (unsigned i = 0; i < ARRAY_SIZE(requests); i++) {
+        if (cs->interrupt_request & requests[i]) {
+            uint32_t target_el = i < 2
+                ? arm_phys_excp_target_el(cs, exceptions[i], cur_el, secure) : 1;
+            if (arm_excp_unmasked(cs, exceptions[i], target_el,
+                                  cur_el, secure, hcr_el2)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool arm_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
 {
     CPUClass *cc = CPU_GET_CLASS(cs);
@@ -2127,6 +2155,7 @@ void arm_cpu_class_init(struct uc_struct *uc, CPUClass *oc)
 
     cc->has_work = arm_cpu_has_work;
     cc->cpu_exec_interrupt = arm_cpu_exec_interrupt;
+    uc->wfe_interrupt_pending = arm_wfe_interrupt_pending;
     cc->set_pc = arm_cpu_set_pc;
     cc->synchronize_from_tb = arm_cpu_synchronize_from_tb;
     cc->do_interrupt = arm_cpu_do_interrupt;
