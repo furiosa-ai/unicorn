@@ -2400,11 +2400,12 @@ static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
         //qemu_set_irq(cpu->gt_timer_outputs[timeridx], irqstate);
 
         if (istatus) {
-            /* Next transition is when count rolls back over to zero */
-            nexttick = UINT64_MAX;
+            /* A virtual counter can wrap before the physical counter. */
+            nexttick = offset > count ? offset : UINT64_MAX;
         } else {
             /* Next transition is when we hit cval */
-            nexttick = gt->cval + offset;
+            nexttick = gt->cval > UINT64_MAX - offset ?
+                       UINT64_MAX : gt->cval + offset;
         }
         env->uc->timer_schedule(opaque, timeridx, freq, nexttick);
 
@@ -2473,7 +2474,6 @@ static void gt_cval_write(CPUARMState *env, const ARMCPRegInfo *ri,
 {
     // from ocx-qemu-arm
     env->cp15.c14_timer[timeridx].cval = value;
-    printf("%s, timer[%d] cval = 0x%lx\n", __func__, timeridx, value); // Byeongwook
     gt_recalc_timer(env_archcpu(env), timeridx);
 }
 
