@@ -328,6 +328,13 @@ void tlb_flush(CPUState *cpu)
 
 void tlb_flush_by_mmuidx_all_cpus(CPUState *src_cpu, uint16_t idxmap)
 {
+#ifdef TARGET_ARM
+    struct uc_struct *uc = src_cpu->uc;
+    if (uc->smp) {
+        uc->tlb_cluster_flush_mmuidx(src_cpu, idxmap);
+        return;
+    }
+#endif
     const run_on_cpu_func fn = tlb_flush_by_mmuidx_async_work;
 
     flush_all_helper(src_cpu, fn, RUN_ON_CPU_HOST_INT(idxmap));
@@ -594,6 +601,10 @@ void tlb_flush_page_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
 {
 #ifdef TARGET_ARM
     struct uc_struct *uc = src_cpu->uc;
+    if (uc->smp) {
+        uc->tlb_cluster_flush_page_mmuidx(src_cpu, addr, idxmap);
+        return;
+    }
 #endif
 
     /* This should already be page aligned */
