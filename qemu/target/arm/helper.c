@@ -2372,9 +2372,11 @@ static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
     void* opaque = env->uc->timer_opaque;
 
     static int warned = 0;
-    if (!warned && !env->uc->timer_initialized) {
-        warned = 1;
-        fprintf(stderr, "arch_timer not initialized\n");
+    if (!env->uc->timer_initialized) {
+        if (!warned) {
+            warned = 1;
+            fprintf(stderr, "arch_timer not initialized\n");
+        }
         return;
     }
 
@@ -2382,7 +2384,7 @@ static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
         /* Timer enabled: calculate and set current ISTATUS, irq, and
          * reset timer to when ISTATUS next has to change
          */
-        uint64_t offset = timeridx == GTIMER_VIRT ?
+        uint64_t offset = (timeridx == GTIMER_VIRT || timeridx == GTIMER_HYPVIRT) ?
                                       cpu->env.cp15.cntvoff_el2 : 0;
         uint64_t count = gt_get_countervalue(&cpu->env);
         /* Note that this must be unsigned 64 bit arithmetic: */
@@ -2394,9 +2396,6 @@ static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
 
         // Unicorn: commented out
         irqstate = (istatus && !(gt->ctl & 2));
-        if(irqstate) {
-            printf("irqstate/count/offset/cval : %d/0x%lx/0x%lx/0x%lx\n", irqstate, count, offset, gt->cval);
-        }
         env->uc->timer_irqfunc(opaque, timeridx, irqstate);
         //qemu_set_irq(cpu->gt_timer_outputs[timeridx], irqstate);
 
@@ -2407,15 +2406,6 @@ static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
             /* Next transition is when we hit cval */
             nexttick = gt->cval + offset;
         }
-        /* Note that the desired next expiry time might be beyond the
-         * signed-64-bit range of a QEMUTimer -- in this case we just
-         * set the timer for as far in the future as possible. When the
-         * timer expires we will reset the timer for any remaining period.
-         */
-        if (nexttick > INT64_MAX / GTIMER_SCALE) {
-            nexttick = INT64_MAX / GTIMER_SCALE;
-        }
-
         env->uc->timer_schedule(opaque, timeridx, freq, nexttick);
 
         // Unicorn: commented out
@@ -2523,13 +2513,9 @@ static void gt_tval_write(CPUARMState *env, const ARMCPRegInfo *ri,
         break;
     }
 
-    // env->cp15.c14_timer[timeridx].cval = gt_get_countervalue(env) - offset +
-    //                                      sextract64(value, 0, 32);
-    // gt_recalc_timer(env_archcpu(env), timeridx);
     counter_value = gt_get_countervalue(env);
     env->cp15.c14_timer[timeridx].cval = counter_value - offset +
                                          sextract64(value, 0, 32);
-    printf("%s, timer[%d] cval(0x{%lx}) = counter_value(0x%lx) - offset(0x%lx) + tval(0x%lx)\n", __func__, timeridx, env->cp15.c14_timer[timeridx].cval, counter_value, offset, sextract64(value,0, 32)); // Byeongwook
     gt_recalc_timer(env_archcpu(env), timeridx);
 }
 
@@ -2537,39 +2523,9 @@ static void gt_ctl_write(CPUARMState *env, const ARMCPRegInfo *ri,
                          int timeridx,
                          uint64_t value)
 {
-    // from ocx-qemu-arm
-    ARMCPU *cpu = env_archcpu(env);
-    uint32_t oldval = env->cp15.c14_timer[timeridx].ctl;
-    // printf("%s, timer%d old_value/new_value : 0x%x/0x%lx\n", __func__, timeridx, oldval, value);
-
-    static int warned = 0;
-    if (!warned && !env->uc->timer_initialized) {
-        warned = 1;
-        fprintf(stderr, "arch_timer not initialized\n");
-        return;
-    }
-
-    // Unicorn: commented out
-    //trace_arm_gt_ctl_write(timeridx, value);
-    env->cp15.c14_timer[timeridx].ctl = deposit64(oldval, 0, 2, value);
-    if ((oldval ^ value) & 1) {
-        /* Enable toggled */
-        // gt_recalc_timer(cpu, timeridx);
-        // Workaround(Byeongwook)
-        if(env->cp15.c14_timer[timeridx].cval != 0x0) {
-            gt_recalc_timer(cpu, timeridx);
-        }
-    } else if ((oldval ^ value) & 2) {
-        /* IMASK toggled: don't need to recalculate,
-         * just set the interrupt line based on ISTATUS
-         */
-        /* Unicorn: commented out */
-        int irqstate = (oldval & 4) && !(value & 2);
-        env->uc->timer_irqfunc(env->uc->timer_opaque, timeridx, irqstate);
-
-        //trace_arm_gt_imask_toggle(timeridx, irqstate);
-        //qemu_set_irq(cpu->gt_timer_outputs[timeridx], irqstate);
-    }
+    ARMGenericTimer *gt = &env->cp15.c14_timer[timeridx];
+    gt->ctl = deposit64(gt->ctl, 0, 2, value);
+    gt_recalc_timer(env_archcpu(env), timeridx);
 }
 
 static void gt_phys_timer_reset(CPUARMState *env, const ARMCPRegInfo *ri)

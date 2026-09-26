@@ -2696,7 +2696,7 @@ uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
 
 UNICORN_EXPORT
 uc_err uc_update_timer(uc_engine *uc, int timeridx) {
-    if (!uc->timer_recalc)
+    if (!uc->timer_initialized || !uc->timer_recalc || timeridx < 0 || timeridx >= 5)
         return UC_ERR_ARG;
     uc->timer_recalc(uc->cpu, timeridx);
     return UC_ERR_OK;
