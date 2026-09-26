@@ -1590,6 +1590,13 @@ uc_err uc_setup_hint(uc_engine *uc, void *opaque, uc_hintfunc_t hintfn);
 UNICORN_EXPORT
 uc_err uc_setup_cache(uc_engine *uc, void *opaque, uc_cache_func_t cachefn);
 
+/* Deliver the current synchronous exception from a UC_HOOK_INTR callback.
+ * A registered interrupt hook suppresses default delivery. This permits a
+ * callback to retain architectural vectoring before stopping the engine.
+ */
+UNICORN_EXPORT
+uc_err uc_forward_exception(uc_engine *uc);
+
 UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn);

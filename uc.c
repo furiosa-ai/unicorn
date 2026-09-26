@@ -2680,6 +2680,19 @@ uc_err uc_va2pa(uc_engine *uc, uint64_t va, uint64_t *pa) {
 }
 
 UNICORN_EXPORT
+uc_err uc_forward_exception(uc_engine *uc) {
+    UC_INIT(uc);
+    if (uc->cpu->exception_index < 0) {
+        restore_jit_state(uc);
+        return UC_ERR_ARG;
+    }
+    CPUClass *cc = CPU_GET_CLASS(uc->cpu);
+    cc->do_interrupt(uc->cpu);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn) {
     if (timefn == NULL || irqfn == NULL || schedfn == NULL)
