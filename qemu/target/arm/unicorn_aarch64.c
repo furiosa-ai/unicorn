@@ -476,6 +476,10 @@ void arm64_timer_recalc(CPUState *cpu, int timeridx)
         arm_gt_stimer_cb(cpu);
         break;
 
+    case GTIMER_HYPVIRT:
+        arm_gt_hvtimer_cb(cpu);
+        break;
+
     default:
         assert(0 && "invalid timer index");
     }
