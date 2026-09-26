@@ -319,6 +319,7 @@ struct uc_struct {
     uc_mem_unmap_t memory_movein;
     uc_readonly_mem_t readonly_mem;
     uc_cpus_init cpus_init;
+    bool (*wfx_trap)(struct uc_struct *, bool);
     uc_target_page_init target_page;
     uc_softfloat_initialize softfloat_initialize;
     uc_tcg_flush_tlb tcg_flush_tlb;

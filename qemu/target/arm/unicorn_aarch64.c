@@ -6,6 +6,7 @@
 #include "unicorn/unicorn.h"
 #include "sysemu/cpus.h"
 #include "cpu.h"
+#include "internals.h"
 #include "kvm-consts.h"
 #include "unicorn_common.h"
 #include "uc_priv.h"
@@ -480,6 +481,27 @@ void arm64_timer_recalc(CPUState *cpu, int timeridx)
     }
 }
 
+/* Called outside emulation, with PC still pointing to the intercepted WFx.
+ * Delivery is synchronous: never longjmp through the host callback stack.
+ */
+static bool arm64_wfx_trap(struct uc_struct *uc, bool is_wfe)
+{
+    CPUARMState *env = uc->cpu->env_ptr;
+    int target_el = arm_check_wfx_trap(env, is_wfe);
+    if (!target_el) {
+        return false;
+    }
+    if (target_el == 1 && (arm_hcr_el2_eff(env) & HCR_TGE)) {
+        target_el = 2;
+    }
+    env->exception.syndrome = syn_wfx(1, 0xe, is_wfe, false);
+    env->exception.target_el = target_el;
+    uc->cpu->exception_index = EXCP_UDEF;
+    CPU_GET_CLASS(uc->cpu)->do_interrupt(uc->cpu);
+    uc->cpu->exception_index = -1;
+    return true;
+}
+
 DEFAULT_VISIBILITY
 void uc_init(struct uc_struct *uc)
 {
@@ -494,6 +516,7 @@ void uc_init(struct uc_struct *uc)
     uc->cpu_context_size = offsetof(CPUARMState, cpu_watchpoint);
 
     uc->timer_recalc = arm64_timer_recalc;
+    uc->wfx_trap = arm64_wfx_trap;
 
     uc_common_init(uc);
 }

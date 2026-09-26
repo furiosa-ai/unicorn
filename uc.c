@@ -2693,6 +2693,17 @@ uc_err uc_forward_exception(uc_engine *uc) {
 }
 
 UNICORN_EXPORT
+uc_err uc_try_wfx_trap(uc_engine *uc, bool is_wfe, bool *trapped) {
+    if (!trapped || uc->arch != UC_ARCH_ARM64) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    *trapped = uc->wfx_trap(uc, is_wfe);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn) {
     if (timefn == NULL || irqfn == NULL || schedfn == NULL)

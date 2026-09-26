@@ -1597,6 +1597,13 @@ uc_err uc_setup_cache(uc_engine *uc, void *opaque, uc_cache_func_t cachefn);
 UNICORN_EXPORT
 uc_err uc_forward_exception(uc_engine *uc);
 
+/* Check and deliver an intercepted AArch64 WFI/WFE trap at the current PC.
+ * Call only outside uc_emu_start, after establishing that the instruction
+ * would wait (no interrupt or consumable event). Returns whether it trapped.
+ */
+UNICORN_EXPORT
+uc_err uc_try_wfx_trap(uc_engine *uc, bool is_wfe, bool *trapped);
+
 UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn);
