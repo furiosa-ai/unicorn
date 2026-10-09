@@ -1604,10 +1604,14 @@ uc_err uc_forward_exception(uc_engine *uc);
 UNICORN_EXPORT
 uc_err uc_try_wfx_trap(uc_engine *uc, bool is_wfe, bool *trapped);
 
-/* Query whether a pending interrupt can wake an AArch64 WFE, accounting for
- * exception routing and PSTATE masks. Does not deliver the exception.
- * Call outside uc_emu_start after updating the interrupt input levels.
+/* Query the CA725-compatible AArch64 WFI wake condition. Physical interrupts
+ * routed below the current EL are excluded; PSTATE masks do not block wake.
+ * Call outside uc_emu_start after updating interrupt levels. No exception is delivered.
  */
+UNICORN_EXPORT
+uc_err uc_wfi_interrupt_pending(uc_engine *uc, bool *pending);
+
+/* WFE wake eligibility includes routing and PSTATE exception masks. */
 UNICORN_EXPORT
 uc_err uc_wfe_interrupt_pending(uc_engine *uc, bool *pending);
 

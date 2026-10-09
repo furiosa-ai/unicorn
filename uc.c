@@ -2704,6 +2704,17 @@ uc_err uc_try_wfx_trap(uc_engine *uc, bool is_wfe, bool *trapped) {
 }
 
 UNICORN_EXPORT
+uc_err uc_wfi_interrupt_pending(uc_engine *uc, bool *pending) {
+    if (!pending || uc->arch != UC_ARCH_ARM64) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    *pending = uc->wfi_interrupt_pending(uc);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
 uc_err uc_wfe_interrupt_pending(uc_engine *uc, bool *pending) {
     if (!pending || uc->arch != UC_ARCH_ARM64) {
         return UC_ERR_ARG;

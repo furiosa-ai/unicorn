@@ -489,6 +489,26 @@ static inline bool arm_excp_unmasked(CPUState *cs, unsigned int excp_idx,
     return unmasked || pstate_unmasked;
 }
 
+static bool arm_wfi_interrupt_pending(struct uc_struct *uc)
+{
+    CPUState *cs = uc->cpu;
+    CPUARMState *env = cs->env_ptr;
+    uint32_t cur_el = arm_current_el(env);
+    bool secure = arm_is_secure(env);
+    /* CA725 RTL wake behavior: DAIF masks do not block WFI wake, but an
+     * interrupt routed below the current EL does not release the PE. */
+    if ((cs->interrupt_request & CPU_INTERRUPT_FIQ) &&
+        arm_phys_excp_target_el(cs, EXCP_FIQ, cur_el, secure) >= cur_el) {
+        return true;
+    }
+    if ((cs->interrupt_request & CPU_INTERRUPT_HARD) &&
+        arm_phys_excp_target_el(cs, EXCP_IRQ, cur_el, secure) >= cur_el) {
+        return true;
+    }
+    return cur_el <= 1 &&
+        (cs->interrupt_request & (CPU_INTERRUPT_VFIQ | CPU_INTERRUPT_VIRQ));
+}
+
 static bool arm_wfe_interrupt_pending(struct uc_struct *uc)
 {
     CPUState *cs = uc->cpu;
@@ -2156,6 +2176,7 @@ void arm_cpu_class_init(struct uc_struct *uc, CPUClass *oc)
     cc->has_work = arm_cpu_has_work;
     cc->cpu_exec_interrupt = arm_cpu_exec_interrupt;
     uc->wfe_interrupt_pending = arm_wfe_interrupt_pending;
+    uc->wfi_interrupt_pending = arm_wfi_interrupt_pending;
     cc->set_pc = arm_cpu_set_pc;
     cc->synchronize_from_tb = arm_cpu_synchronize_from_tb;
     cc->do_interrupt = arm_cpu_do_interrupt;
