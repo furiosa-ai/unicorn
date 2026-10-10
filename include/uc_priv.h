@@ -322,6 +322,8 @@ struct uc_struct {
     bool (*wfx_trap)(struct uc_struct *, bool);
     bool (*wfi_interrupt_pending)(struct uc_struct *);
     bool (*wfe_interrupt_pending)(struct uc_struct *);
+    void (*arm64_set_rvbar)(struct uc_struct *, uint64_t);
+    void (*arm64_enable_cpupwrctlr)(struct uc_struct *);
     uc_target_page_init target_page;
     uc_softfloat_initialize softfloat_initialize;
     uc_tcg_flush_tlb tcg_flush_tlb;

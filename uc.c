@@ -2726,6 +2726,28 @@ uc_err uc_wfe_interrupt_pending(uc_engine *uc, bool *pending) {
 }
 
 UNICORN_EXPORT
+uc_err uc_arm64_set_rvbar(uc_engine *uc, uint64_t value) {
+    if (uc->arch != UC_ARCH_ARM64 || (value & 3)) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    uc->arm64_set_rvbar(uc, value);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
+uc_err uc_arm64_enable_cpupwrctlr(uc_engine *uc) {
+    if (uc->arch != UC_ARCH_ARM64) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    uc->arm64_enable_cpupwrctlr(uc);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn) {
     if (timefn == NULL || irqfn == NULL || schedfn == NULL)

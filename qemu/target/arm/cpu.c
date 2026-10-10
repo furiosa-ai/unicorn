@@ -489,6 +489,28 @@ static inline bool arm_excp_unmasked(CPUState *cs, unsigned int excp_idx,
     return unmasked || pstate_unmasked;
 }
 
+static void arm64_set_rvbar(struct uc_struct *uc, uint64_t value)
+{
+    ARM_CPU(uc->cpu)->rvbar = value;
+}
+
+static void cpupwrctlr_write(CPUARMState *env, const ARMCPRegInfo *ri,
+                            uint64_t value)
+{
+    env->cp15.cpupwrctlr_el1 = value & 0x1ff1;
+}
+
+static void arm64_enable_cpupwrctlr(struct uc_struct *uc)
+{
+    const ARMCPRegInfo reg = {
+        .name = "CPUPWRCTLR_EL1", .state = ARM_CP_STATE_AA64,
+        .opc0 = 3, .opc1 = 0, .crn = 15, .crm = 2, .opc2 = 7,
+        .access = PL1_RW, .fieldoffset = offsetof(CPUARMState, cp15.cpupwrctlr_el1),
+        .writefn = cpupwrctlr_write, .resetvalue = 0,
+    };
+    define_one_arm_cp_reg(ARM_CPU(uc->cpu), &reg);
+}
+
 static bool arm_wfi_interrupt_pending(struct uc_struct *uc)
 {
     CPUState *cs = uc->cpu;
@@ -2177,6 +2199,8 @@ void arm_cpu_class_init(struct uc_struct *uc, CPUClass *oc)
     cc->cpu_exec_interrupt = arm_cpu_exec_interrupt;
     uc->wfe_interrupt_pending = arm_wfe_interrupt_pending;
     uc->wfi_interrupt_pending = arm_wfi_interrupt_pending;
+    uc->arm64_set_rvbar = arm64_set_rvbar;
+    uc->arm64_enable_cpupwrctlr = arm64_enable_cpupwrctlr;
     cc->set_pc = arm_cpu_set_pc;
     cc->synchronize_from_tb = arm_cpu_synchronize_from_tb;
     cc->do_interrupt = arm_cpu_do_interrupt;

@@ -258,6 +258,7 @@ typedef struct CPUARMState {
     /* System control coprocessor (cp15) */
     struct {
         uint32_t c0_cpuid;
+        uint64_t cpupwrctlr_el1; /* Optional platform power-control register. */
         union { /* Cache size selection */
             struct {
                 uint64_t _unused_csselr0;

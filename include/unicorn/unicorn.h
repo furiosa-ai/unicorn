@@ -1615,6 +1615,20 @@ uc_err uc_wfi_interrupt_pending(uc_engine *uc, bool *pending);
 UNICORN_EXPORT
 uc_err uc_wfe_interrupt_pending(uc_engine *uc, bool *pending);
 
+/* Configure the external AArch64 reset vector reflected by RVBAR_ELx.
+ * Call only outside uc_emu_start. This does not reset or change the current PC.
+ * The reset vector is a CPU property and is not reverted by context_restore.
+ */
+UNICORN_EXPORT
+uc_err uc_arm64_set_rvbar(uc_engine *uc, uint64_t value);
+
+/* Opt in to the CA725-compatible CPUPWRCTLR_EL1 register (S3_0_C15_C2_7).
+ * Call once before executing guest code. Bits [12:4] and [0] are writable;
+ * the platform interprets power/retention requests. Contexts include its value.
+ */
+UNICORN_EXPORT
+uc_err uc_arm64_enable_cpupwrctlr(uc_engine *uc);
+
 UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn);
