@@ -1147,6 +1147,29 @@ static void uc_invalidate_tb(struct uc_struct *uc, uint64_t start_addr, size_t l
     tb_invalidate_phys_range(uc, start, end);
 }
 
+static uc_err uc_invalidate_tb_phys_range_impl(struct uc_struct *uc,
+                                               uint64_t start, uint64_t end)
+{
+    while (start < end) {
+        hwaddr offset = 0;
+        hwaddr length = end - start;
+        MemoryRegion *mr = address_space_translate(&uc->address_space_memory,
+            start, &offset, &length, false, MEMTXATTRS_UNSPECIFIED);
+        if (!mr->ram || length == 0) {
+            return UC_ERR_ARG;
+        }
+        /* TB page lists use RAMBlock offsets, not guest physical addresses.
+         * Looking up the RAM region directly avoids the executing PE's MMU
+         * and therefore includes other virtual aliases and cross-page TBs.
+         * Pages without translated code have no TBs to invalidate.
+         */
+        ram_addr_t ram_start = memory_region_get_ram_addr(mr) + offset;
+        tb_invalidate_phys_range(uc, ram_start, ram_start + length);
+        start += length;
+    }
+    return UC_ERR_OK;
+}
+
 static uc_err uc_gen_tb(struct uc_struct *uc, uint64_t addr, uc_tb *out_tb) 
 {
     TranslationBlock *tb;
@@ -1226,6 +1249,7 @@ void tcg_exec_init(struct uc_struct *uc, uint32_t tb_size)
     uc->l1_map = g_malloc0(sizeof(void *) * V_L1_MAX_SIZE);
     /* Invalidate / Cache TBs */
     uc->uc_invalidate_tb = uc_invalidate_tb;
+    uc->invalidate_tb_phys_range = uc_invalidate_tb_phys_range_impl;
     uc->uc_gen_tb = uc_gen_tb;
     uc->tb_flush = uc_tb_flush;
 

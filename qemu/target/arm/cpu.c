@@ -494,6 +494,16 @@ static void arm64_set_rvbar(struct uc_struct *uc, uint64_t value)
     ARM_CPU(uc->cpu)->rvbar = value;
 }
 
+static void arm64_get_gic_context(struct uc_struct *uc,
+                                uc_arm64_gic_context *context)
+{
+    CPUARMState *env = uc->cpu->env_ptr;
+    context->scr_el3 = env->cp15.scr_el3;
+    context->hcr_el2 = env->cp15.hcr_el2;
+    context->el = arm_current_el(env);
+    context->secure = arm_is_secure(env);
+}
+
 static void cpupwrctlr_write(CPUARMState *env, const ARMCPRegInfo *ri,
                             uint64_t value)
 {
@@ -2201,6 +2211,7 @@ void arm_cpu_class_init(struct uc_struct *uc, CPUClass *oc)
     uc->wfi_interrupt_pending = arm_wfi_interrupt_pending;
     uc->arm64_set_rvbar = arm64_set_rvbar;
     uc->arm64_enable_cpupwrctlr = arm64_enable_cpupwrctlr;
+    uc->arm64_get_gic_context = arm64_get_gic_context;
     cc->set_pc = arm_cpu_set_pc;
     cc->synchronize_from_tb = arm_cpu_synchronize_from_tb;
     cc->do_interrupt = arm_cpu_do_interrupt;

@@ -2748,6 +2748,29 @@ uc_err uc_arm64_enable_cpupwrctlr(uc_engine *uc) {
 }
 
 UNICORN_EXPORT
+uc_err uc_arm64_get_gic_context(uc_engine *uc, uc_arm64_gic_context *context) {
+    if (uc->arch != UC_ARCH_ARM64 || context == NULL) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    uc->arm64_get_gic_context(uc, context);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
+uc_err uc_invalidate_tb_phys_range(uc_engine *uc, uint64_t start, uint64_t end) {
+    uc_err err;
+    if (start >= end) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    err = uc->invalidate_tb_phys_range(uc, start, end);
+    restore_jit_state(uc);
+    return err;
+}
+
+UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn) {
     if (timefn == NULL || irqfn == NULL || schedfn == NULL)

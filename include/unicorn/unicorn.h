@@ -1629,6 +1629,29 @@ uc_err uc_arm64_set_rvbar(uc_engine *uc, uint64_t value);
 UNICORN_EXPORT
 uc_err uc_arm64_enable_cpupwrctlr(uc_engine *uc);
 
+/* A coherent snapshot of the architectural state used to route GIC interrupts.
+ * May be queried from instruction/system-register callbacks or while stopped.
+ * Reads current CPU state, including exception entry and context restoration.
+ */
+typedef struct uc_arm64_gic_context {
+    uint64_t scr_el3;
+    uint64_t hcr_el2;
+    uint32_t el;
+    bool secure;
+} uc_arm64_gic_context;
+
+UNICORN_EXPORT
+uc_err uc_arm64_get_gic_context(uc_engine *uc, uc_arm64_gic_context *context);
+
+/* Invalidate translated code overlapping the guest physical RAM interval
+ * [start, end). Unlike UC_CTL_TB_REMOVE_CACHE, this does not translate a guest
+ * virtual address through the current CPU MMU. All executable virtual aliases
+ * of the physical bytes are covered. Call only while this engine is stopped.
+ * The entire interval must be mapped RAM; peripheral/unmapped ranges fail.
+ */
+UNICORN_EXPORT
+uc_err uc_invalidate_tb_phys_range(uc_engine *uc, uint64_t start, uint64_t end);
+
 UNICORN_EXPORT
 uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
                       uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn);

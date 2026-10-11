@@ -324,10 +324,12 @@ struct uc_struct {
     bool (*wfe_interrupt_pending)(struct uc_struct *);
     void (*arm64_set_rvbar)(struct uc_struct *, uint64_t);
     void (*arm64_enable_cpupwrctlr)(struct uc_struct *);
+    void (*arm64_get_gic_context)(struct uc_struct *, uc_arm64_gic_context *);
     uc_target_page_init target_page;
     uc_softfloat_initialize softfloat_initialize;
     uc_tcg_flush_tlb tcg_flush_tlb;
     uc_invalidate_tb_t uc_invalidate_tb;
+    uc_err (*invalidate_tb_phys_range)(struct uc_struct *, uint64_t, uint64_t);
     uc_gen_tb_t uc_gen_tb;
     uc_tb_flush_t tb_flush;
     uc_add_inline_hook_t add_inline_hook;
