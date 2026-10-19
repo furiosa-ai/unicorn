@@ -7,6 +7,7 @@
 #include "sysemu/cpus.h"
 #include "cpu.h"
 #include "internals.h"
+#include "exec/exec-all.h"
 #include "kvm-consts.h"
 #include "unicorn_common.h"
 #include "uc_priv.h"
@@ -506,6 +507,16 @@ static bool arm64_wfx_trap(struct uc_struct *uc, bool is_wfe)
     return true;
 }
 
+/* Called from an MMIO callback: restore the PC of the accessing instruction,
+ * which TCG otherwise synchronizes only at block and helper boundaries.
+ */
+static void arm64_sync_io_pc(struct uc_struct *uc)
+{
+    if (uc->cpu->mem_io_pc) {
+        cpu_restore_state(uc->cpu, uc->cpu->mem_io_pc, false);
+    }
+}
+
 DEFAULT_VISIBILITY
 void uc_init(struct uc_struct *uc)
 {
@@ -521,6 +532,7 @@ void uc_init(struct uc_struct *uc)
 
     uc->timer_recalc = arm64_timer_recalc;
     uc->wfx_trap = arm64_wfx_trap;
+    uc->sync_io_pc = arm64_sync_io_pc;
 
     uc_common_init(uc);
 }

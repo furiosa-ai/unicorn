@@ -2748,6 +2748,59 @@ uc_err uc_arm64_enable_cpupwrctlr(uc_engine *uc) {
 }
 
 UNICORN_EXPORT
+uc_err uc_arm64_set_code_hook_filter(uc_engine *uc, const uint32_t *masks,
+                                     const uint32_t *values, size_t count) {
+    size_t i;
+    if (uc->arch != UC_ARCH_ARM64 || uc->nested_level != 0 ||
+        count > UC_CODE_HOOK_FILTER_MAX ||
+        (count != 0 && (masks == NULL || values == NULL))) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    for (i = 0; i < count; i++) {
+        uc->code_hook_filter[i][0] = masks[i];
+        uc->code_hook_filter[i][1] = values[i] & masks[i];
+    }
+    uc->code_hook_filter_len = (int)count;
+    uc->tb_flush(uc);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
+uc_err uc_arm64_set_insn_exit_check(uc_engine *uc, bool enabled) {
+    if (uc->arch != UC_ARCH_ARM64 || uc->nested_level != 0) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    if (uc->insn_exit_check != enabled) {
+        uc->insn_exit_check = enabled;
+        uc->tb_flush(uc);
+    }
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
+uc_err uc_arm64_request_insn_exit(uc_engine *uc) {
+    if (uc->arch != UC_ARCH_ARM64 ||
+        !(uc->insn_exit_check || uc->mmio_write_stop)) {
+        return UC_ERR_ARG;
+    }
+    uc->mmio_write_stop_pending = true;
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
+uc_err uc_sync_io_pc(uc_engine *uc) {
+    if (uc->sync_io_pc == NULL) {
+        return UC_ERR_ARG;
+    }
+    uc->sync_io_pc(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
 uc_err uc_arm64_get_gic_context(uc_engine *uc, uc_arm64_gic_context *context) {
     if (uc->arch != UC_ARCH_ARM64 || context == NULL) {
         return UC_ERR_ARG;

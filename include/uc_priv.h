@@ -283,6 +283,8 @@ static inline bool _hook_exists_bounded(struct list_item *cur, uint64_t addr)
 typedef struct TargetPageBits TargetPageBits;
 typedef struct TCGContext TCGContext;
 
+#define UC_CODE_HOOK_FILTER_MAX 16
+
 struct uc_struct {
     uc_arch arch;
     uc_mode mode;
@@ -325,6 +327,7 @@ struct uc_struct {
     void (*arm64_set_rvbar)(struct uc_struct *, uint64_t);
     void (*arm64_enable_cpupwrctlr)(struct uc_struct *);
     void (*arm64_get_gic_context)(struct uc_struct *, uc_arm64_gic_context *);
+    void (*sync_io_pc)(struct uc_struct *);
     uc_target_page_init target_page;
     uc_softfloat_initialize softfloat_initialize;
     uc_tcg_flush_tlb tcg_flush_tlb;
@@ -487,6 +490,14 @@ struct uc_struct {
                           // workaround to treat the IT block as a whole block.
     bool mmio_write_stop; // AArch64: yield after a complete MMIO store insn.
     bool mmio_write_stop_pending;
+    // AArch64: emit the mmio_write_stop_pending check after memory and system
+    // instructions, so a callback can end emulation once its instruction
+    // completes (uc_arm64_request_insn_exit).
+    bool insn_exit_check;
+    // AArch64: UC_HOOK_CODE traces only instructions matching one of these
+    // (mask, value) pairs. Empty traces every instruction.
+    uint32_t code_hook_filter[UC_CODE_HOOK_FILTER_MAX][2];
+    int code_hook_filter_len;
     bool init_done;       // Whether the initialization is done.
 
     sigjmp_buf jmp_bufs[UC_MAX_NESTED_LEVEL]; // To support nested uc_emu_start
@@ -651,6 +662,22 @@ void trace_end(uc_tracer *tracer, trace_loc loc, const char *fmt, ...);
 #define UC_TRACE_START(loc)
 #define UC_TRACE_END(loc, fmt, ...)
 #endif
+
+// Whether UC_HOOK_CODE should trace `insn`, at translation time.
+static inline bool uc_code_hook_filter_match(struct uc_struct *uc,
+                                             uint32_t insn)
+{
+    int i;
+    if (uc->code_hook_filter_len == 0) {
+        return true;
+    }
+    for (i = 0; i < uc->code_hook_filter_len; i++) {
+        if ((insn & uc->code_hook_filter[i][0]) == uc->code_hook_filter[i][1]) {
+            return true;
+        }
+    }
+    return false;
+}
 
 #endif
 /* vim: set ts=4 noet:  */

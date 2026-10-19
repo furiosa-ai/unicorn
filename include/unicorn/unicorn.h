@@ -1604,6 +1604,33 @@ uc_err uc_forward_exception(uc_engine *uc);
 UNICORN_EXPORT
 uc_err uc_try_wfx_trap(uc_engine *uc, bool is_wfe, bool *trapped);
 
+/* Restrict AArch64 UC_HOOK_CODE callbacks to instructions where
+ * (insn & masks[i]) == values[i] for some i, decided at translation time.
+ * Instructions outside the filter run without a hook call. count 0 traces
+ * every instruction again. At most 16 pairs. Call only outside uc_emu_start;
+ * this flushes translated code.
+ */
+UNICORN_EXPORT
+uc_err uc_arm64_set_code_hook_filter(uc_engine *uc, const uint32_t *masks,
+                                     const uint32_t *values, size_t count);
+
+/* Emit, after every AArch64 memory and system instruction, the check that
+ * uc_arm64_request_insn_exit arms. Call only outside uc_emu_start.
+ */
+UNICORN_EXPORT
+uc_err uc_arm64_set_insn_exit_check(uc_engine *uc, bool enabled);
+
+/* From a callback within an instruction (MMIO, system register, timer),
+ * stop emulation once that instruction completes, with PC at the next one.
+ * Requires uc_arm64_set_insn_exit_check or UC_CTL_MMIO_WRITE_STOP.
+ */
+UNICORN_EXPORT
+uc_err uc_arm64_request_insn_exit(uc_engine *uc);
+
+/* From an MMIO callback, make UC_REG_PC read the accessing instruction. */
+UNICORN_EXPORT
+uc_err uc_sync_io_pc(uc_engine *uc);
+
 /* Query the CA725-compatible AArch64 WFI wake condition. Physical interrupts
  * routed below the current EL are excluded; PSTATE masks do not block wake.
  * Call outside uc_emu_start after updating interrupt levels. No exception is delivered.

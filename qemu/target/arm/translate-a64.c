@@ -14518,7 +14518,8 @@ static void disas_a64_insn(CPUARMState *env, DisasContext *s)
     s->base.pc_next += 4;
 
     // Unicorn: trace this instruction on request
-    if (HOOK_EXISTS_BOUNDED(env->uc, UC_HOOK_CODE, s->pc_curr)) {
+    if (HOOK_EXISTS_BOUNDED(env->uc, UC_HOOK_CODE, s->pc_curr) &&
+        uc_code_hook_filter_match(env->uc, insn)) {
 
         // Sync PC in advance
         TCGContext *tcg_ctx = env->uc->tcg_ctx;
@@ -14617,8 +14618,8 @@ static void disas_a64_insn(CPUARMState *env, DisasContext *s)
         reset_btype(s);
     }
 
-    if (s->uc->mmio_write_stop && may_write_memory &&
-        s->base.is_jmp != DISAS_NORETURN) {
+    if ((s->uc->mmio_write_stop || s->uc->insn_exit_check) &&
+        may_write_memory && s->base.is_jmp != DISAS_NORETURN) {
         TCGContext *tcg_ctx = s->uc->tcg_ctx;
         TCGLabel *done = gen_new_label(tcg_ctx);
         TCGv_ptr puc = tcg_const_ptr(tcg_ctx, s->uc);
