@@ -2792,6 +2792,29 @@ uc_err uc_arm64_request_insn_exit(uc_engine *uc) {
 }
 
 UNICORN_EXPORT
+uc_err uc_arm64_set_write_watch(uc_engine *uc, uint64_t base, uint64_t size,
+                                const uint8_t *map,
+                                void (*write_watch)(void *, uint64_t, uint64_t),
+                                void (*code_page)(void *, uint64_t),
+                                void *opaque) {
+    uint64_t page = 1ULL << UC_WRITE_WATCH_PAGE_BITS;
+    if (uc->arch != UC_ARCH_ARM64 || uc->nested_level != 0 ||
+        (map != NULL && (write_watch == NULL || (base | size) & (page - 1)))) {
+        return UC_ERR_ARG;
+    }
+    UC_INIT(uc);
+    uc->write_watch_base = base;
+    uc->write_watch_pages = map != NULL ? size >> UC_WRITE_WATCH_PAGE_BITS : 0;
+    uc->write_watch_map = map;
+    uc->write_watch = write_watch;
+    uc->code_page = code_page;
+    uc->write_watch_opaque = opaque;
+    uc->tcg_flush_tlb(uc);
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
 uc_err uc_sync_io_pc(uc_engine *uc) {
     if (uc->sync_io_pc == NULL) {
         return UC_ERR_ARG;

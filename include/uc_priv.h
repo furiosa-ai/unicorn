@@ -283,6 +283,7 @@ static inline bool _hook_exists_bounded(struct list_item *cur, uint64_t addr)
 typedef struct TargetPageBits TargetPageBits;
 typedef struct TCGContext TCGContext;
 
+#define UC_WRITE_WATCH_PAGE_BITS 12
 #define UC_CODE_HOOK_FILTER_MAX 16
 
 struct uc_struct {
@@ -498,6 +499,16 @@ struct uc_struct {
     // (mask, value) pairs. Empty traces every instruction.
     uint32_t code_hook_filter[UC_CODE_HOOK_FILTER_MAX][2];
     int code_hook_filter_len;
+    // Shared map of watched guest-physical RAM pages, one byte per
+    // UC_WRITE_WATCH_PAGE_BITS page. Stores to a watched page take the TLB
+    // slow path and call write_watch; translating code from an unwatched
+    // page calls code_page. Other loads and stores keep the inline fast path.
+    uint64_t write_watch_base;
+    uint64_t write_watch_pages;
+    const uint8_t *write_watch_map;
+    void (*write_watch)(void *opaque, uint64_t paddr, uint64_t size);
+    void (*code_page)(void *opaque, uint64_t paddr);
+    void *write_watch_opaque;
     bool init_done;       // Whether the initialization is done.
 
     sigjmp_buf jmp_bufs[UC_MAX_NESTED_LEVEL]; // To support nested uc_emu_start
@@ -677,6 +688,29 @@ static inline bool uc_code_hook_filter_match(struct uc_struct *uc,
         }
     }
     return false;
+}
+
+static inline bool uc_write_watch_covers(struct uc_struct *uc, uint64_t paddr)
+{
+    return uc->write_watch_map != NULL && paddr >= uc->write_watch_base &&
+           ((paddr - uc->write_watch_base) >> UC_WRITE_WATCH_PAGE_BITS) <
+               uc->write_watch_pages;
+}
+
+static inline bool uc_write_watched(struct uc_struct *uc, uint64_t paddr)
+{
+    return uc_write_watch_covers(uc, paddr) &&
+           uc->write_watch_map[(paddr - uc->write_watch_base) >>
+                               UC_WRITE_WATCH_PAGE_BITS];
+}
+
+// Report a store to a watched page before it is performed.
+static inline void uc_write_watch_hit(struct uc_struct *uc, uint64_t paddr,
+                                      uint64_t size)
+{
+    if (uc_write_watched(uc, paddr)) {
+        uc->write_watch(uc->write_watch_opaque, paddr, size);
+    }
 }
 
 #endif

@@ -936,6 +936,9 @@ void tlb_set_page_with_attrs(CPUState *cpu, target_ulong vaddr,
 
     wp_flags = cpu_watchpoint_address_matches(cpu, vaddr_page,
                                               TARGET_PAGE_SIZE);
+    if (is_ram && uc_write_watched(cpu->uc, paddr_page)) {
+        wp_flags |= BP_MEM_WRITE;
+    }
 
     index = tlb_index(env, mmu_idx, vaddr_page);
     te = tlb_entry(env, mmu_idx, vaddr_page);
@@ -1325,6 +1328,11 @@ void *probe_access(CPUArchState *env, target_ulong addr, int size,
 
         /* Handle watchpoints.  */
         if (tlb_addr & TLB_WATCHPOINT) {
+            if (access_type == MMU_DATA_STORE) {
+                uc_write_watch_hit(env->uc,
+                                   entry->paddr | (addr & ~TARGET_PAGE_MASK),
+                                   size);
+            }
             cpu_check_watchpoint(env_cpu(env), addr, size,
                                  iotlbentry->attrs, wp_access, retaddr);
         }
@@ -1491,7 +1499,8 @@ static void *atomic_mmu_lookup(CPUArchState *env, target_ulong addr,
     }
 
     /* Let the guest notice RMW on a write-only page.  */
-    if (unlikely(tlbe->addr_read != (tlb_addr & ~TLB_NOTDIRTY))) {
+    if (unlikely(tlbe->addr_read !=
+                 (tlb_addr & ~(TLB_NOTDIRTY | TLB_WATCHPOINT)))) {
         tlb_fill(env_cpu(env), addr, 1 << s_bits, MMU_DATA_LOAD,
                  mmu_idx, retaddr);
         /* Since we don't support reads and writes to different addresses,
@@ -1501,6 +1510,11 @@ static void *atomic_mmu_lookup(CPUArchState *env, target_ulong addr,
     }
 
     hostaddr = (void *)((uintptr_t)addr + tlbe->addend);
+
+    if (unlikely(tlb_addr & TLB_WATCHPOINT)) {
+        uc_write_watch_hit(env->uc, tlbe->paddr | (addr & ~TARGET_PAGE_MASK),
+                           1 << s_bits);
+    }
 
     if (unlikely(tlb_addr & TLB_NOTDIRTY)) {
         notdirty_write(env_cpu(env), addr, 1 << s_bits,
@@ -2381,6 +2395,8 @@ store_helper(CPUArchState *env, target_ulong addr, uint64_t val,
 
         /* Handle watchpoints.  */
         if (unlikely(tlb_addr & TLB_WATCHPOINT)) {
+            uc_write_watch_hit(env->uc,
+                               entry->paddr | (addr & ~TARGET_PAGE_MASK), size);
             /* On watchpoint hit, this will longjmp out.  */
             cpu_check_watchpoint(env_cpu(env), addr, size,
                                  iotlbentry->attrs, BP_MEM_WRITE, retaddr);

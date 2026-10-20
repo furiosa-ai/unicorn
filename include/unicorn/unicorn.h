@@ -1627,6 +1627,22 @@ uc_err uc_arm64_set_insn_exit_check(uc_engine *uc, bool enabled);
 UNICORN_EXPORT
 uc_err uc_arm64_request_insn_exit(uc_engine *uc);
 
+/* Watch stores to guest-physical RAM [base, base + size) at 4 KiB pages.
+ * map holds one byte per page, owned by the caller and shared by any number
+ * of engines; a nonzero byte watches the page. Each store to a watched page
+ * calls write_watch(opaque, paddr, size) before it is performed. Translating
+ * code from an unwatched page in the range calls code_page(opaque, paddr).
+ * Unwatched pages keep the inline TLB fast path, unlike UC_HOOK_MEM_WRITE.
+ * After setting a byte, flush the TLB of every engine sharing the map
+ * before it executes again. map NULL disables. Call outside uc_emu_start.
+ */
+UNICORN_EXPORT
+uc_err uc_arm64_set_write_watch(uc_engine *uc, uint64_t base, uint64_t size,
+                                const uint8_t *map,
+                                void (*write_watch)(void *, uint64_t, uint64_t),
+                                void (*code_page)(void *, uint64_t),
+                                void *opaque);
+
 /* From an MMIO callback, make UC_REG_PC read the accessing instruction. */
 UNICORN_EXPORT
 uc_err uc_sync_io_pc(uc_engine *uc);

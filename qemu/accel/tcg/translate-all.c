@@ -1714,6 +1714,28 @@ tb_link_page(struct uc_struct *uc, TranslationBlock *tb, tb_page_addr_t phys_pc,
 }
 
 /* Called with mmap_lock held for user mode emulation.  */
+/* Unicorn: tell the host about code translated from an unwatched page of
+ * the shared write-watch range. get_page_addr_code has filled the entry.
+ */
+static void uc_note_code_page(CPUArchState *env, target_ulong addr)
+{
+    struct uc_struct *uc = env->uc;
+    CPUTLBEntry *entry;
+    uint64_t paddr;
+
+    if (uc->code_page == NULL) {
+        return;
+    }
+    entry = tlb_entry(env, cpu_mmu_index(env, true), addr);
+    if (!tlb_hit(uc, entry->addr_code, addr)) {
+        return;
+    }
+    paddr = entry->paddr;
+    if (uc_write_watch_covers(uc, paddr) && !uc_write_watched(uc, paddr)) {
+        uc->code_page(uc->write_watch_opaque, paddr);
+    }
+}
+
 TranslationBlock *tb_gen_code(CPUState *cpu,
                               target_ulong pc, target_ulong cs_base,
                               uint32_t flags, int cflags)
@@ -1734,6 +1756,9 @@ TranslationBlock *tb_gen_code(CPUState *cpu,
     tb_exec_unlock(cpu->uc);
 #endif
     phys_pc = get_page_addr_code(env, pc);
+    if (phys_pc != -1) {
+        uc_note_code_page(env, pc);
+    }
 
     if (phys_pc == -1) {
         /* Generate a temporary TB; do not cache */
@@ -1860,6 +1885,9 @@ TranslationBlock *tb_gen_code(CPUState *cpu,
     phys_page2 = -1;
     if ((pc & TARGET_PAGE_MASK) != virt_page2) {
         phys_page2 = get_page_addr_code(env, virt_page2);
+        if (phys_page2 != -1) {
+            uc_note_code_page(env, virt_page2);
+        }
     }
 
     /* Undoes tlb_set_dirty in notdirty_write. */
