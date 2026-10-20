@@ -658,6 +658,14 @@ void tlb_protect_code(struct uc_struct *uc, ram_addr_t ram_addr)
 {
     cpu_physical_memory_test_and_clear_dirty(ram_addr, TARGET_PAGE_SIZE,
                                              DIRTY_MEMORY_CODE);
+    /* Unicorn has no dirty bitmap. The page now holds its first TB: restore
+     * the slow store path of every TLB alias that notdirty_write marked
+     * dirty, matching entries by host address.
+     */
+    tlb_reset_dirty(uc->cpu,
+                    (uintptr_t)qemu_map_ram_ptr(uc, NULL,
+                                                ram_addr & TARGET_PAGE_MASK),
+                    TARGET_PAGE_SIZE);
 }
 
 /* update the TLB so that writes in physical page 'phys_addr' are no longer
@@ -1240,21 +1248,24 @@ static void notdirty_write(CPUState *cpu, vaddr mem_vaddr, unsigned size,
 #endif
     ram_addr_t ram_addr = mem_vaddr + iotlbentry->addr;
     MemoryRegion *mr = cpu->uc->memory_mapping(cpu->uc, tlbe->paddr | (mem_vaddr & ~TARGET_PAGE_MASK));
+    bool code = false;
 
     if (mr && (mr->perms & UC_PROT_EXEC) != 0) {
         struct page_collection *pages
             = page_collection_lock(cpu->uc, ram_addr, ram_addr + size);
-        tb_invalidate_phys_page_fast(cpu->uc, pages, ram_addr, size, retaddr);
+        code = tb_invalidate_phys_page_fast(cpu->uc, pages, ram_addr, size,
+                                            retaddr);
         page_collection_unlock(pages);
     }
 
-    /* For exec pages, this is cleared in tb_gen_code. */
+    /* A page without TBs takes the fast path until tlb_protect_code
+     * re-arms it for its first TB. */
     // If we:
     // - have memory hooks installed
     // - or doing snapshot
     // , then never clean the tlb
     if (!(!mr || (tlbe->addr_write != -1 && mr->priority < cpu->uc->snapshot_level)) &&
-            !(tlbe->addr_code != -1) &&
+            !code &&
             !uc_mem_hook_installed(cpu->uc, tlbe->paddr | (mem_vaddr & ~TARGET_PAGE_MASK))) {
         tlb_set_dirty(cpu, mem_vaddr);
     }
