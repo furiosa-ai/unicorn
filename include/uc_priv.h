@@ -382,12 +382,14 @@ struct uc_struct {
     void*           uc_cache_opaque;
 
     // from ocx-qemu-arm
-    uc_timer_timefunc_t timer_timefunc;
     uc_timer_irqfunc_t  timer_irqfunc;
     uc_timer_schedule_t timer_schedule;
     uc_timer_recalc_t   timer_recalc;
     void*               timer_opaque;
     bool                timer_initialized;
+
+    uc_pmu_cycle_count_func_t pmu_cycle_count_func;
+    void*                     pmu_cycle_count_opaque;
 
     // bool is_debug;
     int smp;

@@ -839,6 +839,12 @@ static int64_t swinc_ns_per(uint64_t ignored)
  */
 static uint64_t cycles_get_count(CPUARMState *env)
 {
+    struct uc_struct *uc = env->uc;
+
+    /* Unicorn: the embedder may define what a cycle is (e.g. simulated time). */
+    if (uc->pmu_cycle_count_func) {
+        return uc->pmu_cycle_count_func(uc->pmu_cycle_count_opaque);
+    }
     return muldiv64(qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL),
                    ARM_CPU_FREQ, NANOSECONDS_PER_SECOND);
 }
@@ -1175,8 +1181,9 @@ static void pmccntr_op_start(CPUARMState *env)
  */
 static void pmccntr_op_finish(CPUARMState *env)
 {
-#if 0
     if (pmu_counter_enabled(env, 31)) {
+#if 0
+        /* Unicorn: no overflow interrupt timer */
         /* Calculate when the counter will next overflow */
         uint64_t remaining_cycles = -env->cp15.c15_ccnt;
         if (!(env->cp15.c9_pmcr & PMCRLC)) {
@@ -1190,7 +1197,9 @@ static void pmccntr_op_finish(CPUARMState *env)
             ARMCPU *cpu = env_archcpu(env);
             timer_mod_anticipate_ns(cpu->pmu_timer, overflow_at);
         }
+#endif
 
+        /* Keep this rebase: without it every read restarts the count. */
         uint64_t prev_cycles = env->cp15.c15_ccnt_delta;
         if (env->cp15.c9_pmcr & PMCRD) {
             /* Increment once every 64 processor clock cycles */
@@ -1198,7 +1207,6 @@ static void pmccntr_op_finish(CPUARMState *env)
         }
         env->cp15.c15_ccnt_delta = prev_cycles - env->cp15.c15_ccnt;
     }
-#endif
 }
 
 static void pmevcntr_op_start(CPUARMState *env, uint8_t counter)
@@ -1224,8 +1232,9 @@ static void pmevcntr_op_start(CPUARMState *env, uint8_t counter)
 
 static void pmevcntr_op_finish(CPUARMState *env, uint8_t counter)
 {
-#if 0
     if (pmu_counter_enabled(env, counter)) {
+#if 0
+        /* Unicorn: no overflow interrupt timer */
         uint16_t event = env->cp15.c14_pmevtyper[counter] & PMXEVTYPER_EVTCOUNT;
         uint16_t event_idx = supported_event_map[event];
         uint64_t delta = UINT32_MAX -
@@ -1238,11 +1247,12 @@ static void pmevcntr_op_finish(CPUARMState *env, uint8_t counter)
             ARMCPU *cpu = env_archcpu(env);
             timer_mod_anticipate_ns(cpu->pmu_timer, overflow_at);
         }
+#endif
 
+        /* Keep this rebase: without it every read restarts the count. */
         env->cp15.c14_pmevcntr_delta[counter] -=
             env->cp15.c14_pmevcntr[counter];
     }
-#endif
 }
 
 void pmu_op_start(CPUARMState *env)
@@ -1400,18 +1410,26 @@ static uint64_t pmccfiltr_read_a32(CPUARMState *env, const ARMCPRegInfo *ri)
     return env->cp15.pmccfiltr_el0 & PMCCFILTR;
 }
 
+/*
+ * Enabling or disabling a counter must rebase it like upstream QEMU, or it
+ * would count from the previous PMU access instead of from the enable.
+ */
 static void pmcntenset_write(CPUARMState *env, const ARMCPRegInfo *ri,
                             uint64_t value)
 {
     value &= pmu_counter_mask(env);
+    pmu_op_start(env);
     env->cp15.c9_pmcnten |= value;
+    pmu_op_finish(env);
 }
 
 static void pmcntenclr_write(CPUARMState *env, const ARMCPRegInfo *ri,
                              uint64_t value)
 {
     value &= pmu_counter_mask(env);
+    pmu_op_start(env);
     env->cp15.c9_pmcnten &= ~value;
+    pmu_op_finish(env);
 }
 
 static void pmovsr_write(CPUARMState *env, const ARMCPRegInfo *ri,
@@ -2357,15 +2375,13 @@ static CPAccessResult gt_stimer_access(CPUARMState *env,
 
 static uint64_t gt_get_countervalue(CPUARMState *env)
 {
-    ARMCPU *cpu = env_archcpu(env);
-    // from ocx-qemu-arm
-    if (env->uc->timer_timefunc) {
-        uint64_t freq = env->cp15.c14_cntfrq;
-        void* opaque = env->uc->timer_opaque;
-        return env->uc->timer_timefunc(opaque, freq);
-    }
-
-    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / gt_cntfrq_period_ns(cpu);
+    /*
+     * Unicorn: the system counter follows host time like QEMU's virtual
+     * clock, but at the guest-programmed CNTFRQ so firmware that converts
+     * ticks with CNTFRQ stays consistent.
+     */
+    return muldiv64(qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL),
+                    env->cp15.c14_cntfrq, NANOSECONDS_PER_SECOND);
 }
 
 static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
@@ -2394,7 +2410,6 @@ static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
         uint64_t count = gt_get_countervalue(&cpu->env);
         /* Note that this must be unsigned 64 bit arithmetic: */
         int istatus = count - offset >= gt->cval;
-        uint64_t nexttick;
         int irqstate;
 
         gt->ctl = deposit32(gt->ctl, 2, 1, istatus);
@@ -2404,15 +2419,28 @@ static void gt_recalc_timer(ARMCPU *cpu, int timeridx)
         env->uc->timer_irqfunc(opaque, timeridx, irqstate);
         //qemu_set_irq(cpu->gt_timer_outputs[timeridx], irqstate);
 
+        /*
+         * The embedder cannot read the host-time counter, so hand it the
+         * distance to cval. It re-runs this recalculation on expiry, which
+         * re-arms the timer if its own clock got there before host time did.
+         */
+        uint64_t ticks_until_expiry;
         if (istatus) {
-            /* A virtual counter can wrap before the physical counter. */
-            nexttick = offset > count ? offset : UINT64_MAX;
+            /*
+             * A virtual counter can wrap before the physical counter: it
+             * deasserts once the physical count reaches the offset.
+             */
+            ticks_until_expiry = offset > count ? offset - count : UINT64_MAX;
         } else {
-            /* Next transition is when we hit cval */
-            nexttick = gt->cval > UINT64_MAX - offset ?
-                       UINT64_MAX : gt->cval + offset;
+            /*
+             * Next transition is when we hit cval. The virtual count is below
+             * cval, so this modular difference is the exact distance even
+             * when cval + offset wraps.
+             */
+            ticks_until_expiry = gt->cval + offset - count;
         }
-        env->uc->timer_schedule(opaque, timeridx, freq, nexttick);
+
+        env->uc->timer_schedule(opaque, timeridx, freq, ticks_until_expiry);
 
         // Unicorn: commented out
         //timer_mod(cpu->gt_timer[timeridx], nexttick);

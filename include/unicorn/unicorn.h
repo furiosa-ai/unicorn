@@ -525,10 +525,16 @@ typedef uc_tx_result_t (*uc_cb_mmio_t)(uc_engine* uc, void* opaque,
 
 typedef void     (*uc_cache_func_t)(void* opaque, int type, uint64_t value);
 
-typedef uint64_t (*uc_timer_timefunc_t)(void* opaque, uint64_t clock);
+// ARM generic timer callbacks. The system counter itself follows host time
+// (like QEMU's virtual clock) at the guest-programmed CNTFRQ.
 typedef void     (*uc_timer_irqfunc_t )(void* opaque, int idx, int set);
+// ticks_until_expiry counts at `clock` Hz from the current counter value.
+// UINT64_MAX means the timer has no pending expiry; cancel any schedule.
 typedef void     (*uc_timer_schedule_t)(void* opaque, int idx, uint64_t clock,
-                                        uint64_t ticks);
+                                        uint64_t ticks_until_expiry);
+
+// Returns the PMU cycle count seen by PMCCNTR_EL0 and the CPU_CYCLES event.
+typedef uint64_t (*uc_pmu_cycle_count_func_t)(void* opaque);
 
 // The implementation of uc_ctl is like what Linux ioctl does but slightly
 // different.
@@ -1696,8 +1702,13 @@ UNICORN_EXPORT
 uc_err uc_invalidate_tb_phys_range(uc_engine *uc, uint64_t start, uint64_t end);
 
 UNICORN_EXPORT
-uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
-                      uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn);
+uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_irqfunc_t irqfn,
+                      uc_timer_schedule_t schedfn);
+
+// Without a cycle counter, PMU cycles follow host time like upstream QEMU.
+UNICORN_EXPORT
+uc_err uc_setup_pmu_cycle_counter(uc_engine *uc, void *opaque,
+                                  uc_pmu_cycle_count_func_t cycle_count_fn);
 
 UNICORN_EXPORT
 uc_err uc_update_timer(uc_engine *uc, int timeridx);

@@ -354,9 +354,11 @@ uc_err uc_open(uc_arch arch, uc_mode mode, uc_engine **result)
 
         // for timer
         uc->timer_initialized = false;
-        uc->timer_timefunc = NULL;
         uc->timer_irqfunc  = NULL;
         uc->timer_schedule = NULL;
+
+        uc->pmu_cycle_count_func = NULL;
+        uc->pmu_cycle_count_opaque = NULL;
 
         uc->uc_tlb_cluster_flush = NULL;
         uc->uc_tlb_cluster_flush_page = NULL;
@@ -2847,16 +2849,27 @@ uc_err uc_invalidate_tb_phys_range(uc_engine *uc, uint64_t start, uint64_t end) 
 }
 
 UNICORN_EXPORT
-uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_timefunc_t timefn,
-                      uc_timer_irqfunc_t irqfn, uc_timer_schedule_t schedfn) {
-    if (timefn == NULL || irqfn == NULL || schedfn == NULL)
+uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_irqfunc_t irqfn,
+                      uc_timer_schedule_t schedfn) {
+    if (irqfn == NULL || schedfn == NULL)
         return UC_ERR_ARG;
 
-    uc->timer_timefunc = timefn;
     uc->timer_irqfunc = irqfn;
     uc->timer_schedule = schedfn;
     uc->timer_opaque = opaque;
     uc->timer_initialized = true;
+
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
+uc_err uc_setup_pmu_cycle_counter(uc_engine *uc, void *opaque,
+                                  uc_pmu_cycle_count_func_t cycle_count_fn) {
+    if (cycle_count_fn == NULL)
+        return UC_ERR_ARG;
+
+    uc->pmu_cycle_count_func = cycle_count_fn;
+    uc->pmu_cycle_count_opaque = opaque;
 
     return UC_ERR_OK;
 }
