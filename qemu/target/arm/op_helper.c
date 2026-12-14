@@ -226,13 +226,27 @@ void HELPER(setend)(CPUARMState *env)
 }
 
 
+/* The translator has already committed the PC following WFE/WFI. If the
+ * embedding stops here to implement sleep, return that architectural state.
+ * The normal TB exit can accept an IRQ before returning to the caller,
+ * leaving it to evaluate the old wait using the handler's masked PSTATE.
+ */
+static void call_wait_hint(CPUARMState *env, uc_hint_t hint)
+{
+    env->uc->uc_hint_func(env->uc->uc_hint_opaque, hint);
+    if (env->uc->stop_request) {
+        CPUState *cs = env_cpu(env);
+        cs->exception_index = EXCP_INTERRUPT;
+        cpu_loop_exit(cs);
+    }
+}
+
 void HELPER(wfi)(CPUARMState *env, uint32_t insn_len)
 {
     uc_hintfunc_t fn = env->uc->uc_hint_func;
-    void* opaque = env->uc->uc_hint_opaque;
 
     if (fn != NULL) {
-        fn(opaque, UC_HINT_WFI);
+        call_wait_hint(env, UC_HINT_WFI);
         return;
     }
 
@@ -293,14 +307,13 @@ void HELPER(wfi)(CPUARMState *env, uint32_t insn_len)
 void HELPER(wfe)(CPUARMState *env)
 {
     uc_hintfunc_t fn = env->uc->uc_hint_func;
-    void* opaque = env->uc->uc_hint_opaque;
 
     if (fn != NULL) {
         if (env->uc->event_register) {
             // skip wfe
             env->uc->event_register = false;
         } else {
-            fn(opaque, UC_HINT_WFE);
+            call_wait_hint(env, UC_HINT_WFE);
         }
         return;
     }
