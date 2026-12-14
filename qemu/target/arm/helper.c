@@ -2377,11 +2377,16 @@ static uint64_t gt_get_countervalue(CPUARMState *env)
 {
     /*
      * Unicorn: the system counter follows host time like QEMU's virtual
-     * clock, but at the guest-programmed CNTFRQ so firmware that converts
-     * ticks with CNTFRQ stays consistent.
+     * clock, or the embedder's time base when one is installed
+     * (uc_setup_system_counter), at the guest-programmed CNTFRQ so firmware
+     * that converts ticks with CNTFRQ stays consistent.
      */
-    return muldiv64(qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL),
-                    env->cp15.c14_cntfrq, NANOSECONDS_PER_SECOND);
+    struct uc_struct *uc = env->uc;
+    const uint64_t ns = uc->system_counter_ns_func
+                            ? uc->system_counter_ns_func(
+                                  uc->system_counter_ns_opaque)
+                            : qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    return muldiv64(ns, env->cp15.c14_cntfrq, NANOSECONDS_PER_SECOND);
 }
 
 static void gt_recalc_timer(ARMCPU *cpu, int timeridx)

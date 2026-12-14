@@ -2875,6 +2875,18 @@ uc_err uc_setup_pmu_cycle_counter(uc_engine *uc, void *opaque,
 }
 
 UNICORN_EXPORT
+uc_err uc_setup_system_counter(uc_engine *uc, void *opaque,
+                               uc_system_counter_ns_func_t counter_ns_fn) {
+    if (counter_ns_fn == NULL)
+        return UC_ERR_ARG;
+
+    uc->system_counter_ns_func = counter_ns_fn;
+    uc->system_counter_ns_opaque = opaque;
+
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
 uc_err uc_update_timer(uc_engine *uc, int timeridx) {
     if (!uc->timer_initialized || !uc->timer_recalc || timeridx < 0 || timeridx >= 5)
         return UC_ERR_ARG;

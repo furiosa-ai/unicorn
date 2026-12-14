@@ -390,6 +390,8 @@ struct uc_struct {
 
     uc_pmu_cycle_count_func_t pmu_cycle_count_func;
     void*                     pmu_cycle_count_opaque;
+    uc_system_counter_ns_func_t system_counter_ns_func;
+    void*                       system_counter_ns_opaque;
 
     // bool is_debug;
     int smp;

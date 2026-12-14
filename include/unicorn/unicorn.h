@@ -536,6 +536,10 @@ typedef void     (*uc_timer_schedule_t)(void* opaque, int idx, uint64_t clock,
 // Returns the PMU cycle count seen by PMCCNTR_EL0 and the CPU_CYCLES event.
 typedef uint64_t (*uc_pmu_cycle_count_func_t)(void* opaque);
 
+// Returns the time base of the ARM generic timer's system counter in
+// nanoseconds. The counter value is this time at the guest-programmed CNTFRQ.
+typedef uint64_t (*uc_system_counter_ns_func_t)(void* opaque);
+
 // The implementation of uc_ctl is like what Linux ioctl does but slightly
 // different.
 //
@@ -1709,6 +1713,12 @@ uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_irqfunc_t irqfn,
 UNICORN_EXPORT
 uc_err uc_setup_pmu_cycle_counter(uc_engine *uc, void *opaque,
                                   uc_pmu_cycle_count_func_t cycle_count_fn);
+
+// The generic timer's system counter follows host time unless an embedder
+// time base is installed here (e.g. a simulator's simulated time).
+UNICORN_EXPORT
+uc_err uc_setup_system_counter(uc_engine *uc, void *opaque,
+                               uc_system_counter_ns_func_t counter_ns_fn);
 
 UNICORN_EXPORT
 uc_err uc_update_timer(uc_engine *uc, int timeridx);
