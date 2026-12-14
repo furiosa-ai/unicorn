@@ -483,6 +483,8 @@ struct uc_struct {
     uint64_t qemu_host_page_size;
     uint64_t qemu_real_host_page_size;
     int qemu_icache_linesize;
+    // Effective Normal Non-cacheable attribute of the active ARM write hook.
+    bool arm_write_normal_nc;
     /* ARCH_REGS_STORAGE_SIZE */
     uc_context_content context_content;
     int cpu_context_size;

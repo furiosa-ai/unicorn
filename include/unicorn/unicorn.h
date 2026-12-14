@@ -1637,6 +1637,10 @@ uc_err uc_arm64_set_insn_exit_check(uc_engine *uc, bool enabled);
 UNICORN_EXPORT
 uc_err uc_arm64_request_insn_exit(uc_engine *uc);
 
+/** Effective Normal Non-cacheable attribute during a physical write callback. */
+UNICORN_EXPORT
+bool uc_arm64_write_is_normal_nc(uc_engine *uc);
+
 /* Watch stores to guest-physical RAM [base, base + size) at 4 KiB pages.
  * map holds one byte per page, owned by the caller and shared by any number
  * of engines; a nonzero byte watches the page. Each store to a watched page

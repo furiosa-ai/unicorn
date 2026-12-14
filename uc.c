@@ -2784,6 +2784,12 @@ uc_err uc_arm64_set_insn_exit_check(uc_engine *uc, bool enabled) {
 }
 
 UNICORN_EXPORT
+bool uc_arm64_write_is_normal_nc(uc_engine *uc)
+{
+    return uc->arm_write_normal_nc;
+}
+
+UNICORN_EXPORT
 uc_err uc_arm64_request_insn_exit(uc_engine *uc) {
     if (uc->arch != UC_ARCH_ARM64 ||
         !(uc->insn_exit_check || uc->mmio_write_stop)) {
