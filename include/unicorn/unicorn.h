@@ -536,6 +536,10 @@ typedef void     (*uc_timer_schedule_t)(void* opaque, int idx, uint64_t clock,
 // Returns the PMU cycle count seen by PMCCNTR_EL0 and the CPU_CYCLES event.
 typedef uint64_t (*uc_pmu_cycle_count_func_t)(void* opaque);
 
+// Returns the time base of the ARM generic timer's system counter in
+// nanoseconds. The counter value is this time at the guest-programmed CNTFRQ.
+typedef uint64_t (*uc_system_counter_ns_func_t)(void* opaque);
+
 // The implementation of uc_ctl is like what Linux ioctl does but slightly
 // different.
 //
@@ -1633,6 +1637,10 @@ uc_err uc_arm64_set_insn_exit_check(uc_engine *uc, bool enabled);
 UNICORN_EXPORT
 uc_err uc_arm64_request_insn_exit(uc_engine *uc);
 
+/** Effective Normal Non-cacheable attribute during a physical write callback. */
+UNICORN_EXPORT
+bool uc_arm64_write_is_normal_nc(uc_engine *uc);
+
 /* Watch stores to guest-physical RAM [base, base + size) at 4 KiB pages.
  * map holds one byte per page, owned by the caller and shared by any number
  * of engines; a nonzero byte watches the page. Each store to a watched page
@@ -1709,6 +1717,12 @@ uc_err uc_setup_timer(uc_engine *uc, void *opaque, uc_timer_irqfunc_t irqfn,
 UNICORN_EXPORT
 uc_err uc_setup_pmu_cycle_counter(uc_engine *uc, void *opaque,
                                   uc_pmu_cycle_count_func_t cycle_count_fn);
+
+// The generic timer's system counter follows host time unless an embedder
+// time base is installed here (e.g. a simulator's simulated time).
+UNICORN_EXPORT
+uc_err uc_setup_system_counter(uc_engine *uc, void *opaque,
+                               uc_system_counter_ns_func_t counter_ns_fn);
 
 UNICORN_EXPORT
 uc_err uc_update_timer(uc_engine *uc, int timeridx);
