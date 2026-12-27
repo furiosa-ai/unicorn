@@ -11756,12 +11756,18 @@ static void arm_tr_tb_stop(DisasContextBase *dcbase, CPUState *cpu)
         }
         case DISAS_WFE:
             gen_helper_wfe(tcg_ctx, tcg_ctx->cpu_env);
+            /* The helper returns, so the block has to be left explicitly. */
+            tcg_gen_exit_tb(tcg_ctx, NULL, 0);
             break;
         case DISAS_SEV:
             gen_helper_sev(tcg_ctx, tcg_ctx->cpu_env);
+            /* The helper returns, so the block has to be left explicitly. */
+            tcg_gen_exit_tb(tcg_ctx, NULL, 0);
             break;
         case DISAS_SEVL:
             gen_helper_sevl(tcg_ctx, tcg_ctx->cpu_env);
+            /* The helper returns, so the block has to be left explicitly. */
+            tcg_gen_exit_tb(tcg_ctx, NULL, 0);
             break;
         case DISAS_YIELD:
             gen_helper_yield(tcg_ctx, tcg_ctx->cpu_env);
