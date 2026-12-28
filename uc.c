@@ -2784,6 +2784,12 @@ uc_err uc_arm64_set_insn_exit_check(uc_engine *uc, bool enabled) {
 }
 
 UNICORN_EXPORT
+bool uc_arm64_write_is_normal_nc(uc_engine *uc)
+{
+    return uc->arm_write_normal_nc;
+}
+
+UNICORN_EXPORT
 uc_err uc_arm64_request_insn_exit(uc_engine *uc) {
     if (uc->arch != UC_ARCH_ARM64 ||
         !(uc->insn_exit_check || uc->mmio_write_stop)) {
@@ -2870,6 +2876,18 @@ uc_err uc_setup_pmu_cycle_counter(uc_engine *uc, void *opaque,
 
     uc->pmu_cycle_count_func = cycle_count_fn;
     uc->pmu_cycle_count_opaque = opaque;
+
+    return UC_ERR_OK;
+}
+
+UNICORN_EXPORT
+uc_err uc_setup_system_counter(uc_engine *uc, void *opaque,
+                               uc_system_counter_ns_func_t counter_ns_fn) {
+    if (counter_ns_fn == NULL)
+        return UC_ERR_ARG;
+
+    uc->system_counter_ns_func = counter_ns_fn;
+    uc->system_counter_ns_opaque = opaque;
 
     return UC_ERR_OK;
 }

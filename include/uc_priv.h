@@ -390,6 +390,8 @@ struct uc_struct {
 
     uc_pmu_cycle_count_func_t pmu_cycle_count_func;
     void*                     pmu_cycle_count_opaque;
+    uc_system_counter_ns_func_t system_counter_ns_func;
+    void*                       system_counter_ns_opaque;
 
     // bool is_debug;
     int smp;
@@ -481,6 +483,8 @@ struct uc_struct {
     uint64_t qemu_host_page_size;
     uint64_t qemu_real_host_page_size;
     int qemu_icache_linesize;
+    // Effective Normal Non-cacheable attribute of the active ARM write hook.
+    bool arm_write_normal_nc;
     /* ARCH_REGS_STORAGE_SIZE */
     uc_context_content context_content;
     int cpu_context_size;
