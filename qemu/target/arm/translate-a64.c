@@ -1428,6 +1428,7 @@ static void handle_hint(DisasContext *s, uint32_t insn,
         break;
     case 4: // 0b00100: /* SEV */
         s->base.is_jmp = DISAS_SEV;
+        break;
     case 5: // 0b00101: /* SEVL */
         /* we treat all as NOP at least for now */
         s->base.is_jmp = DISAS_SEVL;
@@ -14842,6 +14843,8 @@ static void aarch64_tr_tb_stop(DisasContextBase *dcbase, CPUState *cpu)
         case DISAS_WFE:
             gen_a64_set_pc_im(tcg_ctx, dc->base.pc_next);
             gen_helper_wfe(tcg_ctx, tcg_ctx->cpu_env);
+            /* The helper returns, so the block has to be left explicitly. */
+            tcg_gen_exit_tb(tcg_ctx, NULL, 0);
             break;
         case DISAS_YIELD:
             gen_a64_set_pc_im(tcg_ctx, dc->base.pc_next);
@@ -14866,10 +14869,14 @@ static void aarch64_tr_tb_stop(DisasContextBase *dcbase, CPUState *cpu)
         case DISAS_SEV:
             gen_a64_set_pc_im(tcg_ctx, dc->base.pc_next);
             gen_helper_sev(tcg_ctx, tcg_ctx->cpu_env);
+            /* The helper returns, so the block has to be left explicitly. */
+            tcg_gen_exit_tb(tcg_ctx, NULL, 0);
             break;
         case DISAS_SEVL:
             gen_a64_set_pc_im(tcg_ctx, dc->base.pc_next);
             gen_helper_sevl(tcg_ctx, tcg_ctx->cpu_env);
+            /* The helper returns, so the block has to be left explicitly. */
+            tcg_gen_exit_tb(tcg_ctx, NULL, 0);
             break;
         }
     }
