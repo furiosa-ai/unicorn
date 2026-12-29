@@ -1641,6 +1641,10 @@ uc_err uc_arm64_request_insn_exit(uc_engine *uc);
 UNICORN_EXPORT
 bool uc_arm64_write_is_normal_nc(uc_engine *uc);
 
+/** Same for a UC_HOOK_MEM_READ or UC_HOOK_MEM_WRITE callback. */
+UNICORN_EXPORT
+bool uc_arm64_access_is_normal_nc(uc_engine *uc);
+
 /* Watch stores to guest-physical RAM [base, base + size) at 4 KiB pages.
  * map holds one byte per page, owned by the caller and shared by any number
  * of engines; a nonzero byte watches the page. Each store to a watched page

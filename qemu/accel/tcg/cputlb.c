@@ -1728,7 +1728,14 @@ load_helper(CPUArchState *env, target_ulong addr, TCGMemOpIdx oi,
                 cpu_restore_state(uc->cpu, retaddr, false);
                 synced = true;
             }
+#ifdef TARGET_ARM
+            bool previous_nc = uc->arm_access_normal_nc;
+            uc->arm_access_normal_nc = env_tlb(env)->d[mmu_idx].iotlb[index].attrs.target_tlb_bit2;
+#endif
             JIT_CALLBACK_GUARD(((uc_cb_hookmem_t)hook->callback)(env->uc, UC_MEM_READ, paddr, size, 0, hook->user_data));
+#ifdef TARGET_ARM
+            uc->arm_access_normal_nc = previous_nc;
+#endif
             // the last callback may already asked to stop emulation
             if (uc->stop_request)
                 break;
@@ -2273,12 +2280,12 @@ store_helper(CPUArchState *env, target_ulong addr, uint64_t val,
                 synced = true;
             }
 #ifdef TARGET_ARM
-            bool previous_nc = uc->arm_write_normal_nc;
-            uc->arm_write_normal_nc = env_tlb(env)->d[mmu_idx].iotlb[index].attrs.target_tlb_bit2;
+            bool previous_nc = uc->arm_access_normal_nc;
+            uc->arm_access_normal_nc = env_tlb(env)->d[mmu_idx].iotlb[index].attrs.target_tlb_bit2;
 #endif
             JIT_CALLBACK_GUARD(((uc_cb_hookmem_t)hook->callback)(uc, UC_MEM_WRITE, paddr, size, val, hook->user_data));
 #ifdef TARGET_ARM
-            uc->arm_write_normal_nc = previous_nc;
+            uc->arm_access_normal_nc = previous_nc;
 #endif
             // the last callback may already asked to stop emulation
             if (uc->stop_request)
