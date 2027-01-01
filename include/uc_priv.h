@@ -284,7 +284,7 @@ typedef struct TargetPageBits TargetPageBits;
 typedef struct TCGContext TCGContext;
 
 #define UC_WRITE_WATCH_PAGE_BITS 12
-#define UC_CODE_HOOK_FILTER_MAX 16
+#define UC_CODE_HOOK_FILTER_MAX 20
 
 struct uc_struct {
     uc_arch arch;
@@ -483,8 +483,8 @@ struct uc_struct {
     uint64_t qemu_host_page_size;
     uint64_t qemu_real_host_page_size;
     int qemu_icache_linesize;
-    // Effective Normal Non-cacheable attribute of the active ARM write hook.
-    bool arm_write_normal_nc;
+    // Effective Normal Non-cacheable attribute of the active ARM memory hook.
+    bool arm_access_normal_nc;
     /* ARCH_REGS_STORAGE_SIZE */
     uc_context_content context_content;
     int cpu_context_size;
